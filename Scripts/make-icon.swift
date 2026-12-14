@@ -28,7 +28,7 @@ let screenSize = CGSize(width: 520, height: 330)
 let screenRadius: CGFloat = 40
 let neck: CGFloat = 80                     // from the frame's bottom edge to the foot's center line
 let foot: CGFloat = 170                    // between the centers of the foot's round ends
-let glyphCenterY: CGFloat = 506            // the display and stand together are centered here
+let glyphCenterY: CGFloat = 498            // the display and stand together are centered here, so their mass sits just above the plate's center
 
 // The slash and the band beside it
 let slashWidth: CGFloat = 40                // the same as the bezel, so the strokes weigh the same
