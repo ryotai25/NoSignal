@@ -28,7 +28,7 @@ Set these in the NoSignal repository (Settings › Secrets and variables › Act
 | `NOTARY_KEY` | An App Store Connect API key (`AuthKey_XXXXXXXXXX.p8`), its contents as they are |
 | `NOTARY_KEY_ID` | The key's Key ID |
 | `NOTARY_ISSUER` | The Issuer ID shown above the list of keys |
-| `TAP_TOKEN` | A fine-grained personal access token with access to ryotai25/homebrew-tap only and Contents: Read and write |
+| `TAP_DEPLOY_KEY` | The private half of an SSH key added to ryotai25/homebrew-tap as a deploy key with write access |
 
 ```sh
 base64 -i DeveloperID.p12 | gh secret set DEVELOPER_ID_P12
@@ -36,7 +36,9 @@ gh secret set DEVELOPER_ID_P12_PASSWORD
 gh secret set NOTARY_KEY < AuthKey_XXXXXXXXXX.p8
 gh secret set NOTARY_KEY_ID
 gh secret set NOTARY_ISSUER
-gh secret set TAP_TOKEN
+ssh-keygen -t ed25519 -N '' -f tap_deploy
+gh api repos/ryotai25/homebrew-tap/keys -f title='NoSignal release workflow' -f key="$(cat tap_deploy.pub)" -F read_only=false
+gh secret set TAP_DEPLOY_KEY < tap_deploy
 ```
 
-The API key comes from App Store Connect › Users and Access › Integrations › App Store Connect API › Team Keys. The Developer role is enough for notarization. The token expires, so renew `TAP_TOKEN` when the cask workflow starts failing to push.
+The API key comes from App Store Connect › Users and Access › Integrations › App Store Connect API › Team Keys. The Developer role is enough for notarization.
