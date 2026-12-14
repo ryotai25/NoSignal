@@ -76,7 +76,7 @@ Keys: `a`–`z`, `0`–`9`, `f1`–`f20`, `space`, `return` (`enter`), `tab`, `e
 How it behaves:
 
 - NoSignal reads the file at launch and again whenever it changes, including when it is a symlink and the symlink or the file it points to is replaced
-- A setting in the file wins. The Settings window still shows it, dimmed, and does not let you change it. A setting the file leaves out stays in the Settings window's hands
+- A setting in the file wins. The Settings window still shows it, dimmed, with the note "configured by config.toml", and does not let you change it. A setting the file leaves out stays in the Settings window's hands
 - `launch_at_login` is applied at every launch and every change of the file, so removing NoSignal from System Settings › General › Login Items lasts until the next launch. Switching it off there is respected: NoSignal does not turn it back on, and the Settings window says the two differ
 - Without the file, the Settings window manages everything. Removing the file keeps the last values the file applied
 - A mistake never stops NoSignal. The menu bar icon gets a warning badge, and the menu and the Settings window list each problem with its line number. A file that is not valid TOML applies nothing until it is fixed. In a valid file, a setting with a bad value keeps its current value and the other settings still apply

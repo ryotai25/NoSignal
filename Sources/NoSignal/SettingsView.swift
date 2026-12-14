@@ -11,12 +11,15 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
-            if store.state != .absent {
+            // Only when there is something to say: a problem, or settings the file manages
+            if !store.problems.isEmpty || store.config?.managed.isEmpty == false {
                 configSection
             }
             Section {
-                hotkey("Disconnect all external displays", name: .disconnectAll, key: .disconnect)
-                hotkey("Connect all external displays", name: .connectAll, key: .connect)
+                hotkey(Self.disconnectTitle, name: .disconnectAll, key: .disconnect)
+                hotkey(Self.connectTitle, name: .connectAll, key: .connect)
+            } footer: {
+                hotkeysFooter.frame(maxWidth: .infinity, alignment: .leading)
             }
             Section {
                 // A custom binding, so reading back the real status does not
@@ -30,13 +33,33 @@ struct SettingsView: View {
                 ))
                 .disabled(store.manages(.launchAtLogin))
             } footer: {
-                loginItemFooter
+                VStack(alignment: .leading, spacing: 4) { loginItemFooter }
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
         .formStyle(.grouped)
         .frame(width: 480)
         .fixedSize(horizontal: false, vertical: true)
         .onReceive(store.$state) { _ in launchAtLogin = LoginItem.isOn }
+    }
+
+    private static let disconnectTitle = "Disconnect all external displays"
+    private static let connectTitle = "Connect all external displays"
+
+    /// Worded like the note System Settings shows next to a setting a profile manages
+    private func managedNote(_ text: String) -> some View {
+        Label(text, systemImage: "doc.badge.gearshape")
+            .foregroundStyle(.secondary)
+    }
+
+    @ViewBuilder
+    private var hotkeysFooter: some View {
+        switch (store.manages(.disconnect), store.manages(.connect)) {
+        case (true, true): managedNote("These settings are configured by config.toml")
+        case (true, false): managedNote("“\(Self.disconnectTitle)” is configured by config.toml")
+        case (false, true): managedNote("“\(Self.connectTitle)” is configured by config.toml")
+        case (false, false): EmptyView()
+        }
     }
 
     @ViewBuilder
@@ -47,7 +70,6 @@ struct SettingsView: View {
                 Text(KeyboardShortcuts.getShortcut(for: name)?.description ?? "None")
                     .foregroundStyle(.secondary)
             }
-            .help("Managed by config.toml")
         } else {
             KeyboardShortcuts.Recorder(title, name: name)
         }
@@ -56,6 +78,7 @@ struct SettingsView: View {
     @ViewBuilder
     private var loginItemFooter: some View {
         if store.manages(.launchAtLogin) {
+            managedNote("This setting is configured by config.toml")
             if LoginItem.needsApproval {
                 // The file asks for it, but the user switched it off in System Settings.
                 // NoSignal does not fight that switch
@@ -76,9 +99,7 @@ struct SettingsView: View {
             HStack(alignment: .firstTextBaseline) {
                 Label {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(store.config?.managed.isEmpty == false
-                             ? "Some settings are managed by a config file"
-                             : "Config file")
+                        Text("Config file")
                         Text((store.url.path as NSString).abbreviatingWithTildeInPath)
                             .font(.caption)
                             .foregroundStyle(.secondary)
