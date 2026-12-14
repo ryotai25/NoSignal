@@ -15,6 +15,14 @@ NoSignal is a menu bar app that turns an external display off for macOS without 
 
 Download `NoSignal.zip` from the [latest release](https://github.com/ryotai25/NoSignal/releases/latest), unzip it, and move `NoSignal.app` to `/Applications`. The app is signed and notarized.
 
+Or install it with [Homebrew](https://brew.sh):
+
+```sh
+brew tap ryotai25/tap
+brew trust ryotai25/tap
+brew install --cask nosignal
+```
+
 Supported on macOS 27 on Apple Silicon, the only setup it has been tested on. It may also run on macOS 13 or later, but other setups are not supported.
 
 ## Build from source
