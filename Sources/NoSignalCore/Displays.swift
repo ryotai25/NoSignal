@@ -1,4 +1,4 @@
-import AppKit
+public import AppKit
 
 public struct ExternalDisplay: Identifiable, Sendable {
     public let id: CGDirectDisplayID
@@ -6,7 +6,7 @@ public struct ExternalDisplay: Identifiable, Sendable {
     public let isConnected: Bool
 }
 
-public enum DisplayError: Error {
+public enum DisplayError: Error, Equatable {
     /// A private API symbol is missing (for example, removed by an OS update)
     case apiUnavailable
     /// Refused to disconnect because the built-in display is not usable
@@ -67,23 +67,51 @@ public enum Displays {
             .sorted { $0.id < $1.id }
     }
 
-    /// Whether the built-in display is showing. With the lid closed it leaves the online list
-    public static func builtinIsUsable() -> Bool {
-        list(CGGetOnlineDisplayList).contains {
-            CGDisplayIsBuiltin($0) != 0 && CGDisplayIsAsleep($0) == 0
-                && (CGDisplayIsActive($0) != 0 || CGDisplayIsInMirrorSet($0) != 0)
+    /// The state of an online display that decides whether disconnecting is safe
+    public struct OnlineState: Sendable {
+        public var id: CGDirectDisplayID
+        public var isBuiltin: Bool
+        public var isAsleep = false
+        public var isActive = true
+        public var isInMirrorSet = false
+
+        public init(id: CGDirectDisplayID, isBuiltin: Bool, isAsleep: Bool = false,
+                    isActive: Bool = true, isInMirrorSet: Bool = false) {
+            self.id = id
+            self.isBuiltin = isBuiltin
+            self.isAsleep = isAsleep
+            self.isActive = isActive
+            self.isInMirrorSet = isInMirrorSet
         }
+
+        /// A mirrored display is not active but still shows the desktop
+        var isShowing: Bool { !isAsleep && (isActive || isInMirrorSet) }
+    }
+
+    private static func onlineStates() -> [OnlineState] {
+        list(CGGetOnlineDisplayList).map {
+            OnlineState(id: $0, isBuiltin: CGDisplayIsBuiltin($0) != 0, isAsleep: CGDisplayIsAsleep($0) != 0,
+                        isActive: CGDisplayIsActive($0) != 0, isInMirrorSet: CGDisplayIsInMirrorSet($0) != 0)
+        }
+    }
+
+    /// Why disconnecting `ids` is refused, or nil when it is safe. Never disconnect the
+    /// built-in display. If it is not showing (no built-in display, the lid closed, or asleep),
+    /// disconnect nothing, because that could lose the last screen
+    public static func refusal(toDisconnect ids: [CGDirectDisplayID], online: [OnlineState]) -> DisplayError? {
+        let builtins = online.filter(\.isBuiltin)
+        guard builtins.contains(where: \.isShowing),
+              !ids.contains(where: { id in builtins.contains { $0.id == id } }) else {
+            return .builtinUnavailable
+        }
+        return nil
     }
 
     public static func setConnected(_ connected: Bool, ids: [CGDirectDisplayID]) throws {
         guard !ids.isEmpty else { return }
         guard let setEnabledFn else { throw DisplayError.apiUnavailable }
-        if !connected {
-            // Never disconnect the built-in display. If it is not showing, disconnect nothing,
-            // because that would lose the last screen
-            guard builtinIsUsable(), !ids.contains(where: { CGDisplayIsBuiltin($0) != 0 }) else {
-                throw DisplayError.builtinUnavailable
-            }
+        if !connected, let refusal = refusal(toDisconnect: ids, online: onlineStates()) {
+            throw refusal
         }
         var config: CGDisplayConfigRef?
         var error = CGBeginDisplayConfiguration(&config)

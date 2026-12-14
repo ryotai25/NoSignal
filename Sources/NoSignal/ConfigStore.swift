@@ -154,7 +154,7 @@ enum LoginItem {
 final class FileWatcher {
     private let url: URL
     private let onChange: @MainActor () -> Void
-    private var sources: [DispatchSourceFileSystemObject] = []
+    private var sources: [any DispatchSourceFileSystemObject] = []
     private var pending: DispatchWorkItem?
 
     init(url: URL, onChange: @escaping @MainActor () -> Void) {
