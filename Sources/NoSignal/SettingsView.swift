@@ -38,6 +38,9 @@ struct SettingsView: View {
             }
             Section {
                 HStack {
+                    Text("Version \(Self.version)")
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
                     Spacer()
                     // NoSignal has no main menu, so the Quit menu item's ⌘Q lives here too
                     Button("Quit") { NSApp.terminate(nil) }
@@ -50,6 +53,9 @@ struct SettingsView: View {
         .fixedSize(horizontal: false, vertical: true)
         .onReceive(store.$state) { _ in launchAtLogin = LoginItem.isOn }
     }
+
+    /// Set by make from the git tags
+    private static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
 
     private static let disconnectTitle = "Disconnect all external displays"
     private static let connectTitle = "Connect all external displays"
