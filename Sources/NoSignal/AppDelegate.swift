@@ -44,6 +44,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         _ = Displays.externals()
     }
 
+    // Opening NoSignal again while it runs (from Finder, Spotlight, a launcher, or
+    // open -a NoSignal) shows the Settings window. With the menu bar icon hidden in
+    // System Settings, this is the only way in, and the window has a Quit button
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        showSettings()
+        return false
+    }
+
     private func updateIcon() {
         let symbol = config.problems.isEmpty ? "display" : "display.trianglebadge.exclamationmark"
         statusItem.button?.image = NSImage(systemSymbolName: symbol, accessibilityDescription: appName)

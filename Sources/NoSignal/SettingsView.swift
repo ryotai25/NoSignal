@@ -36,6 +36,14 @@ struct SettingsView: View {
                 VStack(alignment: .leading, spacing: 4) { loginItemFooter }
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
+            Section {
+                HStack {
+                    Spacer()
+                    // NoSignal has no main menu, so the Quit menu item's ⌘Q lives here too
+                    Button("Quit") { NSApp.terminate(nil) }
+                        .keyboardShortcut("q")
+                }
+            }
         }
         .formStyle(.grouped)
         .frame(width: 480)

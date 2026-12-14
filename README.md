@@ -54,6 +54,8 @@ Open NoSignal. A display icon appears in the menu bar.
 
 If a disconnect is refused or fails, NoSignal beeps and writes the reason to the system log.
 
+If you hide the menu bar icon (System Settings › Menu Bar), open NoSignal again from Finder, Spotlight or a launcher, or run `open -a NoSignal`, while it is running. That shows the Settings window, which has a **Quit** button (⌘Q).
+
 ## Config file
 
 Instead of the Settings window, you can keep the settings in a file, for example in your dotfiles. NoSignal reads `~/.config/nosignal/config.toml` (or `$XDG_CONFIG_HOME/nosignal/config.toml` when `XDG_CONFIG_HOME` is set in NoSignal's environment, which apps opened from the Dock or at login usually do not have):
