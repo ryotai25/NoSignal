@@ -89,6 +89,7 @@ How it behaves:
 - NoSignal uses private macOS functions (`CGSConfigureDisplayEnabled`, `CGSGetDisplayList`). A macOS update can break it
 - NoSignal does not try to keep a display disconnected across sleep, restart, or replugging the cable
 - NoSignal can only reconnect displays it has seen connected
+- NoSignal disconnects displays only while the built-in display is in use, so it does nothing on a Mac without one (such as a Mac mini) or on a Mac laptop with the lid closed
 
 ## License
 
