@@ -11,14 +11,15 @@ NoSignal is a menu bar app that turns an external display off for macOS without 
 - Launch at login
 - Never disconnects the built-in display, and refuses to disconnect anything while the built-in display is not in use (for example with the lid closed), so you are never left without a screen
 
-## Requirements
+## Install
 
-- macOS 13 or later. Tested on macOS 27 on Apple Silicon only
-- Xcode command line tools (Swift 6) to build
+Download `NoSignal.zip` from the [latest release](https://github.com/ryotai25/NoSignal/releases/latest), unzip it, and move `NoSignal.app` to `/Applications`. The app is signed and notarized.
 
-## Build and install
+Requires macOS 13 or later. Tested on macOS 27 on Apple Silicon only.
 
-There is no prebuilt binary. Build it yourself:
+## Build from source
+
+You need the Xcode command line tools (Swift 6).
 
 ```sh
 git clone https://github.com/ryotai25/NoSignal.git
@@ -32,7 +33,7 @@ This builds `build/NoSignal.app`, signs it ad hoc, and copies it to `/Applicatio
 make install IDENTITY="Apple Development"
 ```
 
-Other targets: `make app` (build only), `make run` (build and open), `make clean`.
+Other targets: `make app` (build only), `make run` (build and open), `make notarize` (sign with Developer ID, notarize, and zip), `make clean`.
 
 ## Usage
 
