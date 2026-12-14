@@ -27,7 +27,7 @@ Supported on macOS 27 on Apple Silicon, the only setup it has been tested on. It
 
 ## Build from source
 
-You need the Xcode command line tools (Swift 6).
+You need Xcode 26 or later (Swift 6). The command line tools alone are not enough: the build compiles the app icon with `actool`, which comes only with Xcode.
 
 ```sh
 git clone https://github.com/ryotai25/NoSignal.git
