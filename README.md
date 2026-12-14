@@ -9,6 +9,7 @@ NoSignal is a menu bar app that turns an external display off for macOS without 
 - Toggle each external display from the menu bar
 - Two global hotkeys: disconnect all external displays, connect all external displays
 - Open at login
+- Optional config file (`~/.config/nosignal/config.toml`) for keeping the settings in dotfiles
 - Never disconnects the built-in display, and refuses to disconnect anything while the built-in display is not in use (for example with the lid closed), so you are never left without a screen
 
 ## Install
@@ -41,7 +42,7 @@ This builds `build/apps.noindex/NoSignal.app`, signs it ad hoc, and copies it to
 make install IDENTITY="Apple Development"
 ```
 
-Other targets: `make app` (build only), `make run` (build and open a separate "NoSignal Dev" copy for development), `make notarize` (sign with Developer ID, notarize, and zip), `make clean`.
+Other targets: `make app` (build only), `make run` (build and open a separate "NoSignal Dev" copy for development), `make notarize` (sign with Developer ID, notarize, and zip), `make clean`. `swift test` runs the config file tests.
 
 ## Usage
 
@@ -52,6 +53,32 @@ Open NoSignal. A display icon appears in the menu bar.
 - **Settings…** sets the two hotkeys and Open at Login. The hotkeys are empty by default
 
 If a disconnect is refused or fails, NoSignal beeps and writes the reason to the system log.
+
+## Config file
+
+Instead of the Settings window, you can keep the settings in a file, for example in your dotfiles. NoSignal reads `~/.config/nosignal/config.toml` (or `$XDG_CONFIG_HOME/nosignal/config.toml` when `XDG_CONFIG_HOME` is set in NoSignal's environment, which apps opened from the Dock or at login usually do not have):
+
+```toml
+disconnect = "ctrl+opt+d"
+connect = "ctrl+opt+c"
+launch_at_login = true
+```
+
+- `disconnect`, `connect`: a hotkey in quotes. Write modifiers first and one key last, joined by `+`. Case and spaces do not matter. `""` or `"none"` sets no hotkey
+- `launch_at_login`: `true` or `false`, without quotes
+- `#` starts a comment
+
+Modifiers: `ctrl` (`control`, `⌃`), `opt` (`option`, `alt`, `⌥`), `shift` (`⇧`), `cmd` (`command`, `⌘`). A hotkey needs `ctrl`, `opt` or `cmd`, except a function key alone.
+
+Keys: `a`–`z`, `0`–`9`, `f1`–`f20`, `space`, `return` (`enter`), `tab`, `escape` (`esc`), `delete` (`backspace`), `forwarddelete`, `left`, `right`, `up`, `down`, `home`, `end`, `pageup`, `pagedown`, and `minus` (`-`), `equal` (`=`), `leftbracket` (`[`), `rightbracket` (`]`), `backslash` (`\`, written `"\\"` or `'\'`), `semicolon` (`;`), `quote` (`'`), `comma` (`,`), `period` (`.`), `slash` (`/`), `grave` (`` ` ``). Keys name positions on a US keyboard, so on another layout a punctuation key may be labeled differently.
+
+How it behaves:
+
+- NoSignal reads the file at launch and again whenever it changes, including when it is a symlink and the symlink or the file it points to is replaced
+- A setting in the file wins. The Settings window shows it as "Managed by config file" and does not let you change it. A setting the file leaves out stays in the Settings window's hands
+- Without the file, the Settings window manages everything. Removing the file keeps the last values the file applied
+- A mistake never stops NoSignal. The menu bar icon gets a warning badge, and the menu and the Settings window list each problem with its line number. The lines without problems still apply, and a setting whose line has a problem keeps its current value
+- The development copy that `make run` builds reads `nosignal-dev/config.toml` instead
 
 ## Limitations
 

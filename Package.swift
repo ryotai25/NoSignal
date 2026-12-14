@@ -10,9 +10,12 @@ let package = Package(
     targets: [
         // Disconnect/connect core. Kept free of UI so a CLI can call it later
         .target(name: "NoSignalCore"),
+        // Reads config.toml. Kept free of UI and of KeyboardShortcuts so it can be tested alone
+        .target(name: "NoSignalConfig"),
         .executableTarget(
             name: "NoSignal",
-            dependencies: ["NoSignalCore", "KeyboardShortcuts"]
+            dependencies: ["NoSignalCore", "NoSignalConfig", "KeyboardShortcuts"]
         ),
+        .testTarget(name: "NoSignalConfigTests", dependencies: ["NoSignalConfig"]),
     ]
 )

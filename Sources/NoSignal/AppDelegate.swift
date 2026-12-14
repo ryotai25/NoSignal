@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import KeyboardShortcuts
 import NoSignalCore
 import SwiftUI
@@ -14,10 +15,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let appName = Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String ?? "NoSignal"
     private var statusItem: NSStatusItem!
     private var settingsWindow: NSWindow?
+    private let config = ConfigStore()
+    private var configSubscription: AnyCancellable?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        statusItem.button?.image = NSImage(systemSymbolName: "display", accessibilityDescription: appName)
         let menu = NSMenu()
         // Items are enabled by hand, so Connect All and Disconnect All can be dimmed
         // when there is nothing for them to do
@@ -25,11 +27,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.delegate = self
         statusItem.menu = menu
 
+        // The icon gets a warning badge while config.toml has problems
+        configSubscription = config.$state.sink { [weak self] _ in
+            DispatchQueue.main.async { self?.updateIcon() }
+        }
+        config.start()
+        updateIcon()
+
         KeyboardShortcuts.onKeyUp(for: .disconnectAll) { [weak self] in self?.run { try Displays.disconnectAll() } }
         KeyboardShortcuts.onKeyUp(for: .connectAll) { [weak self] in self?.run { try Displays.connectAll() } }
 
         // Remember the names of connected external displays before any of them is disconnected
         _ = Displays.externals()
+    }
+
+    private func updateIcon() {
+        let symbol = config.problems.isEmpty ? "display" : "display.trianglebadge.exclamationmark"
+        statusItem.button?.image = NSImage(systemSymbolName: symbol, accessibilityDescription: appName)
     }
 
     private func run(_ action: () throws -> Void) {
@@ -45,6 +59,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
+        let problems = config.problems
+        if !problems.isEmpty {
+            menu.addItem(withTitle: "config.toml has problems:", action: nil, keyEquivalent: "").isEnabled = false
+            for problem in problems {
+                let item = NSMenuItem(title: problem, action: nil, keyEquivalent: "")
+                item.image = NSImage(systemSymbolName: "exclamationmark.triangle", accessibilityDescription: nil)
+                item.isEnabled = false
+                menu.addItem(item)
+            }
+            addItem(to: menu, "Open config.toml", #selector(openConfig))
+            menu.addItem(.separator())
+        }
         let displays = Displays.externals()
         if displays.isEmpty {
             menu.addItem(withTitle: "No External Displays", action: nil, keyEquivalent: "").isEnabled = false
@@ -91,11 +117,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         DispatchQueue.main.async { self.run { try Displays.connectAll() } }
     }
 
+    @objc private func openConfig() {
+        NSWorkspace.shared.open(config.url)
+    }
+
     // MARK: - Settings window
 
     @objc private func showSettings() {
         if settingsWindow == nil {
-            let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView()))
+            let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(store: config)))
             window.title = "\(appName) Settings"
             window.styleMask = [.titled, .closable]
             window.isReleasedWhenClosed = false

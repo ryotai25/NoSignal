@@ -1,45 +1,86 @@
 import KeyboardShortcuts
-import ServiceManagement
+import NoSignalConfig
 import SwiftUI
 
 struct SettingsView: View {
-    @State private var launchAtLogin = Self.isLoginItemOn
-
-    // .requiresApproval means the item is registered but switched off in
-    // System Settings, so the toggle stays on and the user is sent there
-    private static var isLoginItemOn: Bool {
-        let status = SMAppService.mainApp.status
-        return status == .enabled || status == .requiresApproval
-    }
+    @ObservedObject var store: ConfigStore
+    @State private var launchAtLogin = LoginItem.isOn
 
     var body: some View {
         Form {
-            KeyboardShortcuts.Recorder("Disconnect all external displays:", name: .disconnectAll)
-            KeyboardShortcuts.Recorder("Connect all external displays:", name: .connectAll)
-            // A custom binding, so reading back the real status does not
-            // trigger another register or unregister
-            Toggle("Open at Login", isOn: Binding(
-                get: { launchAtLogin },
-                set: { setLaunchAtLogin($0) }
-            ))
+            hotkey("Disconnect all external displays:", name: .disconnectAll, key: .disconnect)
+            hotkey("Connect all external displays:", name: .connectAll, key: .connect)
+            if store.manages(.launchAtLogin) {
+                LabeledContent("Open at Login") {
+                    VStack(alignment: .trailing, spacing: 2) {
+                        Text(LoginItem.isOn ? "On" : "Off")
+                        managedNote
+                        if LoginItem.needsApproval {
+                            Text("Allow NoSignal in System Settings › General › Login Items")
+                                .font(.caption)
+                                .foregroundStyle(.orange)
+                        }
+                    }
+                }
+            } else {
+                // A custom binding, so reading back the real status does not
+                // trigger another register or unregister
+                Toggle("Open at Login", isOn: Binding(
+                    get: { launchAtLogin },
+                    set: {
+                        LoginItem.set($0, openSettingsIfBlocked: true)
+                        launchAtLogin = LoginItem.isOn
+                    }
+                ))
+            }
+            configSection
         }
         .padding(20)
-        .frame(width: 420)
+        .frame(width: 460)
+        .onReceive(store.$state) { _ in launchAtLogin = LoginItem.isOn }
     }
 
-    private func setLaunchAtLogin(_ enabled: Bool) {
-        do {
-            if enabled {
-                try SMAppService.mainApp.register()
-            } else {
-                try SMAppService.mainApp.unregister()
+    @ViewBuilder
+    private func hotkey(_ title: String, name: KeyboardShortcuts.Name, key: Config.Key) -> some View {
+        if store.manages(key) {
+            LabeledContent(title) {
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text(KeyboardShortcuts.getShortcut(for: name)?.description ?? "None")
+                    managedNote
+                }
             }
-        } catch {
-            NSLog("NoSignal: %@", String(describing: error))
+        } else {
+            KeyboardShortcuts.Recorder(title, name: name)
         }
-        if enabled && SMAppService.mainApp.status == .requiresApproval {
-            SMAppService.openSystemSettingsLoginItems()
+    }
+
+    private var managedNote: some View {
+        Text("Managed by config file")
+            .font(.caption)
+            .foregroundStyle(.secondary)
+    }
+
+    @ViewBuilder
+    private var configSection: some View {
+        let path = (store.url.path as NSString).abbreviatingWithTildeInPath
+        if store.state != .absent {
+            Divider()
+            HStack {
+                Text("Config file: \(path)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
+                Spacer()
+                Button("Open") { NSWorkspace.shared.open(store.url) }
+                    .controlSize(.small)
+            }
+            ForEach(store.problems, id: \.self) { problem in
+                Label(problem, systemImage: "exclamationmark.triangle.fill")
+                    .font(.caption)
+                    .foregroundStyle(.red)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
-        launchAtLogin = Self.isLoginItemOn
     }
 }
