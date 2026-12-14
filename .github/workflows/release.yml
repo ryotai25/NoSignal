@@ -14,6 +14,8 @@ jobs:
   release:
     # macOS 27 with Xcode 27, like the machine releases were built on before
     runs-on: xcode-27
+    # Notarization usually takes minutes. Give up instead of waiting the default 6 hours
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
         with:
@@ -57,7 +59,7 @@ jobs:
           # Draft notes: the commit subjects since the previous tag, then the usual footer
           previous="$(git describe --tags --abbrev=0 --match 'v*' "$GITHUB_REF_NAME^" 2>/dev/null || true)"
           {
-            git log --reverse --format='- %s' "${previous:+$previous..}$GITHUB_REF_NAME" | grep -v '^- Release ' || true
+            git log --reverse --format='- %s' "${previous:+$previous..}$GITHUB_REF_NAME" | grep -v -E '^- Release [0-9]' || true
             cat <<'NOTES'
 
           Download `NoSignal.zip`, unzip it, and move `NoSignal.app` to `/Applications`. Signed and notarized. Or install it with Homebrew (see the README).
