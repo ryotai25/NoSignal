@@ -42,7 +42,7 @@ This builds `build/apps.noindex/NoSignal.app`, signs it ad hoc, and copies it to
 make install IDENTITY="Apple Development"
 ```
 
-Other targets: `make app` (build only), `make run` (build and open a separate "NoSignal Dev" copy for development), `make notarize` (sign with Developer ID, notarize, and zip), `make clean`. `swift test` runs the config file tests.
+Other targets: `make app` (build only), `make run` (build and open a separate "NoSignal Dev" copy for development), `make notarize` (sign with Developer ID, notarize, and zip), `make clean`. `swift test` runs the tests of the config file and of the rule that decides when disconnecting is safe.
 
 ## Usage
 
@@ -55,6 +55,20 @@ Open NoSignal. A display icon appears in the menu bar.
 If a disconnect is refused or fails, NoSignal beeps and writes the reason to the system log.
 
 If you hide the menu bar icon (System Settings › Menu Bar), open NoSignal again from Finder, Spotlight or a launcher, or run `open -a NoSignal`, while it is running. That shows the Settings window, which has a **Quit** button (⌘Q).
+
+## Command line
+
+The app's executable also works as a command line tool, for scripts and launchers. It does not need the app to be running:
+
+```sh
+alias nosignal=/Applications/NoSignal.app/Contents/MacOS/NoSignal
+nosignal list                      # ID, connected or disconnected, and name of each external display
+nosignal disconnect                # all external displays
+nosignal disconnect "PHL 258B6QU"  # a display by its name or ID
+nosignal connect                   # all external displays
+```
+
+It follows the same rules as the menu, and exits 1 when a display is not found or a disconnect is refused or fails. Like the menu, it can only reconnect displays NoSignal has seen connected.
 
 ## Config file
 
