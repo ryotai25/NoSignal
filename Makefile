@@ -30,6 +30,15 @@ app:
 		-c "Set :CFBundleName '$(APP_NAME)'" \
 		"$(APP)/Contents/Info.plist"
 	cp Resources/AppIcon.icns "$(APP)/Contents/Resources/AppIcon.icns"
+	# macOS 26 and later read the layered icon from Assets.car (CFBundleIconName) and can
+	# restyle it Dark, Tinted or Clear; older systems keep using AppIcon.icns.
+	# actool also writes its own AppIcon.icns, which is dropped in favor of ours.
+	# It needs absolute paths: it resolves relative ones against another working directory
+	rm -rf build/icon && mkdir -p build/icon
+	xcrun actool "$(CURDIR)/Resources/AppIcon.icon" --compile "$(CURDIR)/build/icon" --platform macosx \
+		--minimum-deployment-target 13.0 --app-icon AppIcon \
+		--output-partial-info-plist "$(CURDIR)/build/icon/partial.plist" >/dev/null
+	cp build/icon/Assets.car "$(APP)/Contents/Resources/Assets.car"
 	BIN="$$(swift build -c release --show-bin-path)" && \
 		cp "$$BIN/NoSignal" "$(APP)/Contents/MacOS/NoSignal" && \
 		cp -R "$$BIN"/*.bundle "$(APP)/Contents/Resources/"

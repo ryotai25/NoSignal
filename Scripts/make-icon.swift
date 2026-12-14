@@ -1,5 +1,10 @@
-// Draws the app icon and writes Resources/AppIcon.icns.
+// Draws the app icon and writes Resources/AppIcon.icns and Resources/AppIcon.icon.
 // Usage: swift Scripts/make-icon.swift (run from the repo root)
+//
+// AppIcon.icns is the finished icon, for macOS 13 to 15. AppIcon.icon is an Icon Composer
+// document with the same drawing split into layers (ink over screen on the system's plate),
+// so macOS 26 and later can render the icon in the Dark, Tinted and Clear styles; make
+// compiles it into Assets.car with actool.
 //
 // The icon: a white plate with a black line-art display on a stand, its screen light gray,
 // struck through by a 45° slash. Beside the slash runs a narrow band of the screen's gray,
@@ -15,9 +20,10 @@ func roundedRect(_ r: CGRect, _ radius: CGFloat) -> CGPath {
 func norm(_ p: CGPoint) -> CGPoint { let l = hypot(p.x, p.y); return CGPoint(x: p.x / l, y: p.y / l) }
 func add(_ p: CGPoint, _ d: CGPoint, _ k: CGFloat) -> CGPoint { CGPoint(x: p.x + d.x * k, y: p.y + d.y * k) }
 
-// Colors
-let ink = gray(0.11)                       // the display, stand and slash
-let screen = gray(0.82)                    // the screen and the band
+// Colors. Ink and screen are lit from above: a little lighter at the top, darker at the bottom
+let inkTop = gray(0.238), inkBottom = gray(0.03)      // the display, stand and slash (0.11 on average)
+let screenTop = gray(0.884), screenBottom = gray(0.756) // the screen and the band (0.82 on average)
+let displayShadow = CGColor(gray: 0, alpha: 0.352)    // the display's soft shadow on the plate
 let plateTop = gray(1), plateBottom = gray(0.97)
 let plateRim = CGColor(gray: 0, alpha: 0.10)    // a faint edge, so the white plate holds on light wallpapers
 let plateShadow = CGColor(gray: 0, alpha: 0.28)  // a soft drop shadow under the plate, as in Apple's icon template
@@ -149,6 +155,20 @@ let ending = ends()
 let frame = roundedRect(body, screenRadius).copy(strokingWithWidth: bezel, lineCap: .butt, lineJoin: .round, miterLimit: 1)
 let cut = bands().intersection(roundedRect(outer, outerRadius)).union(ending.boxes)
 let bezelShape = frame.subtracting(cut).union(ending.shape)
+/// Everything drawn in ink, as one shape: bezel, slash, and the stand (a neck down to a foot with round ends)
+let inkShape: CGPath = {
+    let slash = (outer.height / 2 + slashOvershoot) * r2
+    let slashLine = CGMutablePath(), neckLine = CGMutablePath(), footLine = CGMutablePath()
+    slashLine.move(to: at(0, -slash)); slashLine.addLine(to: at(0, slash))
+    neckLine.move(to: CGPoint(x: 512, y: outer.minY)); neckLine.addLine(to: CGPoint(x: 512, y: footY))
+    footLine.move(to: CGPoint(x: 512 - foot / 2, y: footY)); footLine.addLine(to: CGPoint(x: 512 + foot / 2, y: footY))
+    return bezelShape
+        .union(slashLine.copy(strokingWithWidth: slashWidth, lineCap: .round, lineJoin: .round, miterLimit: 1))
+        .union(neckLine.copy(strokingWithWidth: bezel, lineCap: .butt, lineJoin: .round, miterLimit: 1))
+        .union(footLine.copy(strokingWithWidth: bezel, lineCap: .round, lineJoin: .round, miterLimit: 1))
+}()
+/// The display's whole outline. It takes the screen's gray, so the cut shows gray, never the plate
+let screenShape = roundedRect(outer, outerRadius)
 
 func draw(size: Int) -> Data {
     let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: size, pixelsHigh: size,
@@ -176,34 +196,84 @@ func draw(size: Int) -> Data {
     ctx.addPath(plate)
     ctx.strokePath()
 
-    // The stand: a neck from the frame down to a foot with round ends
-    ctx.setStrokeColor(ink)
-    ctx.setLineWidth(bezel)
-    ctx.setLineCap(.butt)
-    ctx.move(to: CGPoint(x: 512, y: outer.minY)); ctx.addLine(to: CGPoint(x: 512, y: footY))
-    ctx.strokePath()
-    ctx.setLineCap(.round)
-    ctx.move(to: CGPoint(x: 512 - foot / 2, y: footY)); ctx.addLine(to: CGPoint(x: 512 + foot / 2, y: footY))
-    ctx.strokePath()
-
-    // The display's whole outline takes the screen's gray, so the cut shows gray, never the plate
-    ctx.setFillColor(screen)
-    ctx.addPath(roundedRect(outer, outerRadius))
+    // The display casts a soft shadow onto the plate
+    ctx.saveGState()
+    ctx.setShadow(offset: CGSize(width: 0, height: -12.8), blur: 28.8, color: displayShadow)
+    ctx.setFillColor(inkBottom)
+    ctx.addPath(inkShape.union(screenShape))
     ctx.fillPath()
-    ctx.setFillColor(ink)
-    ctx.addPath(bezelShape)
-    ctx.fillPath()
+    ctx.restoreGState()
 
-    let slash = (outer.height / 2 + slashOvershoot) * r2
-    ctx.setStrokeColor(ink)
-    ctx.setLineWidth(slashWidth)
-    ctx.setLineCap(.round)
-    ctx.move(to: at(0, -slash)); ctx.addLine(to: at(0, slash))
-    ctx.strokePath()
+    let rgb = CGColorSpaceCreateDeviceRGB()
+    ctx.saveGState()
+    ctx.addPath(screenShape)
+    ctx.clip()
+    ctx.drawLinearGradient(CGGradient(colorsSpace: rgb, colors: [screenTop, screenBottom] as CFArray, locations: [0, 1])!,
+                           start: CGPoint(x: 512, y: outer.maxY), end: CGPoint(x: 512, y: outer.minY), options: [])
+    ctx.restoreGState()
+
+    ctx.saveGState()
+    ctx.addPath(inkShape)
+    ctx.clip()
+    ctx.drawLinearGradient(CGGradient(colorsSpace: rgb, colors: [inkTop, inkBottom] as CFArray, locations: [0, 1])!,
+                           start: CGPoint(x: 512, y: outer.maxY + 60), end: CGPoint(x: 512, y: footY - bezel / 2), options: [])
+    ctx.restoreGState()
 
     NSGraphicsContext.current = nil
     return rep.representation(using: .png, properties: [:])!
 }
+
+// Layers for the Icon Composer document. There the plate fills the whole canvas,
+// so the 824-point plate at (100, 100) maps onto the 1024-point canvas.
+func layer(_ shape: CGPath, top: CGColor, bottom: CGColor, from: CGPoint, to: CGPoint) -> Data {
+    let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 1024, pixelsHigh: 1024,
+                               bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                               colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+    NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+    let ctx = NSGraphicsContext.current!.cgContext
+    ctx.scaleBy(x: 1024 / 824, y: 1024 / 824)
+    ctx.translateBy(x: -100, y: -100)
+    ctx.addPath(shape)
+    ctx.clip()
+    ctx.drawLinearGradient(CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: [top, bottom] as CFArray, locations: [0, 1])!,
+                           start: from, end: to, options: [])
+    NSGraphicsContext.current = nil
+    return rep.representation(using: .png, properties: [:])!
+}
+
+let document = URL(fileURLWithPath: "Resources/AppIcon.icon")
+let assets = document.appendingPathComponent("Assets")
+try? FileManager.default.removeItem(at: document)
+try FileManager.default.createDirectory(at: assets, withIntermediateDirectories: true)
+let inkFrom = CGPoint(x: 512, y: outer.maxY + 60), inkTo = CGPoint(x: 512, y: footY - bezel / 2)
+let screenFrom = CGPoint(x: 512, y: outer.maxY), screenTo = CGPoint(x: 512, y: outer.minY)
+// The light look, then a dark one with light ink on a dark screen, used for the Dark, Tinted and Clear styles
+try layer(inkShape, top: inkTop, bottom: inkBottom, from: inkFrom, to: inkTo).write(to: assets.appendingPathComponent("ink.png"))
+try layer(screenShape, top: screenTop, bottom: screenBottom, from: screenFrom, to: screenTo).write(to: assets.appendingPathComponent("screen.png"))
+try layer(inkShape, top: gray(0.95), bottom: gray(0.80), from: inkFrom, to: inkTo).write(to: assets.appendingPathComponent("ink-dark.png"))
+try layer(screenShape, top: gray(0.34), bottom: gray(0.26), from: screenFrom, to: screenTo).write(to: assets.appendingPathComponent("screen-dark.png"))
+func imageLayer(_ name: String) -> [String: Any] {
+    [
+        "name": name,
+        "glass": false,
+        "image-name-specializations": [
+            ["value": "\(name).png"],
+            ["appearance": "dark", "value": "\(name)-dark.png"],
+            ["appearance": "tinted", "value": "\(name)-dark.png"],
+        ],
+    ]
+}
+let descriptor: [String: Any] = [
+    "fill-specializations": [["value": "system-light"], ["appearance": "dark", "value": "system-dark"]],
+    "groups": [[
+        "layers": [imageLayer("ink"), imageLayer("screen")],
+        "shadow": ["kind": "neutral", "opacity": 0.5],
+        "translucency": ["enabled": false, "value": 0.3],
+    ]],
+    "supported-platforms": ["squares": "shared"],
+]
+try JSONSerialization.data(withJSONObject: descriptor, options: [.prettyPrinted, .sortedKeys])
+    .write(to: document.appendingPathComponent("icon.json"))
 
 let iconset = FileManager.default.temporaryDirectory.appendingPathComponent("AppIcon.iconset")
 try? FileManager.default.removeItem(at: iconset)
