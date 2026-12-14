@@ -37,6 +37,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         KeyboardShortcuts.onKeyUp(for: .disconnectAll) { [weak self] in self?.run { try Displays.disconnectAll() } }
         KeyboardShortcuts.onKeyUp(for: .connectAll) { [weak self] in self?.run { try Displays.connectAll() } }
 
+        // open NoSignal.app --args --settings opens the Settings window at launch
+        if CommandLine.arguments.contains("--settings") { showSettings() }
+
         // Remember the names of connected external displays before any of them is disconnected
         _ = Displays.externals()
     }

@@ -1,5 +1,6 @@
 import Carbon.HIToolbox
 import Foundation
+import TOMLDecoder
 
 /// A global hotkey: one key plus modifiers. The key code is a macOS virtual key code,
 /// which names a key position (the US layout's), not the character it types
@@ -29,6 +30,30 @@ public struct Hotkey: Equatable, Sendable, CustomStringConvertible {
         if modifiers.contains(.command) { parts.append("cmd") }
         parts.append(Hotkey.keyNames.first { $0.value == keyCode }?.key ?? "key\(keyCode)")
         return parts.joined(separator: "+")
+    }
+
+    /// The Carbon modifier mask, as RegisterEventHotKey and CopySymbolicHotKeys use it
+    public var carbonModifiers: Int {
+        var mask = 0
+        if modifiers.contains(.control) { mask |= controlKey }
+        if modifiers.contains(.option) { mask |= optionKey }
+        if modifiers.contains(.shift) { mask |= shiftKey }
+        if modifiers.contains(.command) { mask |= cmdKey }
+        return mask
+    }
+
+    /// Whether macOS has this as an enabled system shortcut (System Settings › Keyboard ›
+    /// Keyboard Shortcuts). Other apps' hotkeys cannot be seen: macOS gives no way to ask
+    public var isTakenBySystem: Bool {
+        var unmanaged: Unmanaged<CFArray>?
+        guard CopySymbolicHotKeys(&unmanaged) == noErr,
+              let list = unmanaged?.takeRetainedValue() as? [[String: Any]] else { return false }
+        let mask = controlKey | optionKey | shiftKey | cmdKey
+        return list.contains { entry in
+            (entry[kHISymbolicHotKeyEnabled] as? Bool ?? false)
+                && (entry[kHISymbolicHotKeyCode] as? Int) == keyCode
+                && ((entry[kHISymbolicHotKeyModifiers] as? Int ?? 0) & mask) == carbonModifiers
+        }
     }
 
     static let modifierNames: [String: Modifiers] = [
@@ -161,168 +186,103 @@ public struct Config: Equatable, Sendable {
 
     public init() {}
 
-    /// Reads the subset of TOML NoSignal needs: top-level key = value lines, where a value is
-    /// a string ("..." or '...') or true/false, and # comments. It never throws: each problem
-    /// becomes an entry in errors, and every line without a problem still applies
-    public static func parse(_ text: String) -> Config {
+    /// Reads config.toml. It never throws: problems become entries in errors.
+    /// A file that is not valid TOML applies nothing, as with any TOML reader, and gives one
+    /// error for the first problem. In a valid file, a setting with a bad value is reported
+    /// and the other settings still apply
+    /// isTakenBySystem reports a hotkey macOS already uses, such as ⌘Space for Spotlight.
+    /// Such a hotkey is an error and is not applied, as in the Settings window
+    public static func parse(_ text: String, isTakenBySystem: (Hotkey) -> Bool = { _ in false }) -> Config {
         var config = Config()
-        var seen: [Key: Int] = [:]
-        // TOML treats \r\n as a line break; split on both
-        let lines = text.replacingOccurrences(of: "\r\n", with: "\n").split(separator: "\n", omittingEmptySubsequences: false)
-        for (index, rawLine) in lines.enumerated() {
-            let lineNumber = index + 1
-            func fail(_ message: String) { config.errors.append(ConfigError(line: lineNumber, message: message)) }
+        let table: TOMLTable
+        do {
+            table = try TOMLTable(source: text)
+        } catch {
+            config.errors.append(ConfigError(error))
+            return config
+        }
 
-            var scanner = LineScanner(String(rawLine))
-            scanner.skipSpaces()
-            if scanner.atEndOrComment { continue }
-            if scanner.peek == "[" {
-                fail("Tables like [\(scanner.rest.dropFirst().prefix { $0 != "]" })] are not supported. Put every setting at the top level")
-                continue
-            }
-            let keyText = scanner.take { $0.isLetter || $0.isNumber || $0 == "_" || $0 == "-" }
-            if keyText.isEmpty {
-                fail("Expected a setting name, like disconnect = \"ctrl+opt+d\"")
-                continue
-            }
-            scanner.skipSpaces()
-            guard scanner.peek == "=" else {
-                fail("Expected = after \(keyText)")
-                continue
-            }
-            scanner.advance()
-            scanner.skipSpaces()
-
-            let value: Value
-            do throws(ConfigError.Reason) {
-                value = try scanner.value()
-                scanner.skipSpaces()
-                if !scanner.atEndOrComment {
-                    throw .init("Unexpected text after the value: \(scanner.rest)")
-                }
-            } catch {
-                // Still count the setting as managed, so a typo in its value does not
-                // quietly hand it back to the Settings window
-                if let key = Key(rawValue: keyText) { config.managed.insert(key) }
-                fail(error.message)
-                continue
-            }
+        let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
+        func line(of key: String) -> Int? {
+            if let line = table.line(of: key) { return line }
+            // A table's errors carry no line, so find its [header] in the text
+            return lines.firstIndex { $0.trimmingCharacters(in: .whitespaces).hasPrefix("[\(key)]") }.map { $0 + 1 }
+        }
+        for keyText in table.keys.sorted(by: { line(of: $0) ?? 0 < line(of: $1) ?? 0 }) {
+            let line = line(of: keyText)
+            func fail(_ message: String) { config.errors.append(ConfigError(line: line, message: message)) }
 
             guard let key = Key(rawValue: keyText) else {
                 let known = Key.allCases.map(\.rawValue).joined(separator: ", ")
-                fail("Unknown setting \"\(keyText)\". Known settings: \(known)")
+                if (try? table.table(forKey: keyText)) != nil {
+                    fail("Tables like [\(keyText)] are not supported. Put every setting at the top level. Known settings: \(known)")
+                } else {
+                    fail("Unknown setting \"\(keyText)\". Known settings: \(known)")
+                }
                 continue
             }
-            if let first = seen[key] {
-                fail("\(keyText) is already set on line \(first)")
-                continue
-            }
-            seen[key] = lineNumber
+            // Counted as managed even when its value has an error, so a typo in the value
+            // does not quietly hand the setting back to the Settings window
             config.managed.insert(key)
 
-            switch (key, value) {
-            case (.disconnect, .string(let s)), (.connect, .string(let s)):
-                let trimmed = s.trimmingCharacters(in: .whitespaces)
+            switch key {
+            case .disconnect, .connect:
+                guard let text = try? table.string(forKey: keyText) else {
+                    fail("\(keyText) takes a hotkey in quotes, like \"ctrl+opt+d\", or \"\" for none")
+                    continue
+                }
+                let trimmed = text.trimmingCharacters(in: .whitespaces)
                 let hotkey: Hotkey?
                 if trimmed.isEmpty || trimmed.lowercased() == "none" {
                     hotkey = nil
                 } else {
                     do throws(ConfigError.Reason) {
                         hotkey = try Hotkey.parse(trimmed)
+                        if let hotkey, isTakenBySystem(hotkey) {
+                            throw .init("\(hotkey) is already a macOS shortcut. Pick another, or turn that one off in System Settings › Keyboard › Keyboard Shortcuts")
+                        }
                     } catch {
                         fail(error.message)
                         continue
                     }
                 }
                 if key == .disconnect { config.disconnect = .some(hotkey) } else { config.connect = .some(hotkey) }
-            case (.launchAtLogin, .bool(let b)):
-                config.launchAtLogin = b
-            case (.disconnect, .bool), (.connect, .bool):
-                fail("\(keyText) takes a hotkey in quotes, like \"ctrl+opt+d\", or \"\" for none")
-            case (.launchAtLogin, .string):
-                fail("launch_at_login takes true or false, without quotes")
+            case .launchAtLogin:
+                guard let value = try? table.bool(forKey: keyText) else {
+                    fail("launch_at_login takes true or false, without quotes")
+                    continue
+                }
+                config.launchAtLogin = value
             }
         }
 
         if case .some(.some(let d)) = config.disconnect, case .some(.some(let c)) = config.connect, d == c {
-            config.errors.append(ConfigError(line: seen[.connect], message: "connect uses the same hotkey as disconnect (\(c))"))
+            config.errors.append(ConfigError(line: line(of: Key.connect.rawValue),
+                                             message: "connect uses the same hotkey as disconnect (\(c))"))
             config.connect = nil
         }
         return config
     }
 }
 
-enum Value {
-    case string(String)
-    case bool(Bool)
+extension ConfigError {
+    /// TOMLDecoder writes "(Line 3) Message." Split off the line number
+    init(_ error: TOMLError) {
+        let text = error.description
+        if let match = text.firstMatch(of: /^\(Line (\d+)\) (.*)$/) {
+            self.init(line: Int(match.1), message: String(match.2))
+        } else {
+            self.init(line: nil, message: text)
+        }
+    }
 }
 
-struct LineScanner {
-    private let chars: [Character]
-    private var index = 0
-
-    init(_ line: String) { chars = Array(line) }
-
-    var peek: Character? { index < chars.count ? chars[index] : nil }
-    var rest: String { String(chars[index...]) }
-    var atEndOrComment: Bool { peek == nil || peek == "#" }
-
-    mutating func advance() { index += 1 }
-
-    mutating func skipSpaces() {
-        while let c = peek, c == " " || c == "\t" { advance() }
-    }
-
-    mutating func take(while predicate: (Character) -> Bool) -> String {
-        let start = index
-        while let c = peek, predicate(c) { advance() }
-        return String(chars[start..<index])
-    }
-
-    mutating func value() throws(ConfigError.Reason) -> Value {
-        switch peek {
-        case "\"":
-            advance()
-            return .string(try basicString())
-        case "'":
-            advance()
-            let body = take { $0 != "'" }
-            guard peek == "'" else { throw .init("The string is missing its closing '") }
-            advance()
-            return .string(body)
-        case nil, "#":
-            throw .init("Missing value after =")
-        default:
-            let word = take { !$0.isWhitespace && $0 != "#" }
-            switch word {
-            case "true": return .bool(true)
-            case "false": return .bool(false)
-            default: throw .init("\(word) is not a value NoSignal reads. Put hotkeys in quotes (\"ctrl+opt+d\") and write true or false for switches")
-            }
-        }
-    }
-
-    private mutating func basicString() throws(ConfigError.Reason) -> String {
-        var result = ""
-        while let c = peek {
-            advance()
-            switch c {
-            case "\"":
-                return result
-            case "\\":
-                guard let escaped = peek else { break }
-                advance()
-                switch escaped {
-                case "\\": result.append("\\")
-                case "\"": result.append("\"")
-                case "t": result.append("\t")
-                case "n": result.append("\n")
-                default: throw .init("\\\(escaped) is not an escape NoSignal reads. Write a backslash key as \"\\\\\" or 'ctrl+opt+\\'")
-                }
-            default:
-                result.append(c)
-            }
-        }
-        throw .init("The string is missing its closing \"")
+extension TOMLTable {
+    /// The line a top-level key is set on. TOMLDecoder does not expose it directly, but its
+    /// type-mismatch errors carry it, so ask for the value as two types it cannot both be
+    func line(of key: String) -> Int? {
+        do { _ = try integer(forKey: key) } catch { if let line = ConfigError(error).line { return line } }
+        do { _ = try string(forKey: key) } catch { if let line = ConfigError(error).line { return line } }
+        return nil
     }
 }

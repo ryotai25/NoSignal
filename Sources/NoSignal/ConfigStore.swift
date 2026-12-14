@@ -64,12 +64,13 @@ final class ConfigStore: ObservableObject {
 
     func reload() {
         let newState = Self.read(url)
+        // Apply before publishing, so the Settings window reads the login item status after the change
+        if case .loaded(let config) = newState { apply(config) }
         let changed = newState != state
         state = newState
         if changed {
             for problem in problems { NSLog("NoSignal: %@: %@", url.path, problem) }
         }
-        if let config { apply(config) }
     }
 
     private static func read(_ url: URL) -> State {
@@ -82,7 +83,7 @@ final class ConfigStore: ObservableObject {
             guard let text = String(data: data, encoding: .utf8) else {
                 return .unreadable("config.toml is not UTF-8 text")
             }
-            return .loaded(Config.parse(text))
+            return .loaded(Config.parse(text, isTakenBySystem: \.isTakenBySystem))
         } catch {
             if let target = try? FileManager.default.destinationOfSymbolicLink(atPath: url.path),
                !FileManager.default.fileExists(atPath: url.path) {
