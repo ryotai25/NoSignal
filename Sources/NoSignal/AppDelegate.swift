@@ -10,12 +10,17 @@ extension KeyboardShortcuts.Name {
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
+    /// "NoSignal", or "NoSignal Dev" for the development copy that make run builds
+    private let appName = Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String ?? "NoSignal"
     private var statusItem: NSStatusItem!
     private var settingsWindow: NSWindow?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        statusItem.button?.image = NSImage(systemSymbolName: "display", accessibilityDescription: "NoSignal")
+        // The development copy gets a different icon so the two can be told apart in the menu bar
+        let isDev = Bundle.main.bundleIdentifier?.hasSuffix(".dev") ?? false
+        statusItem.button?.image = NSImage(systemSymbolName: isDev ? "hammer" : "display",
+                                           accessibilityDescription: appName)
         let menu = NSMenu()
         menu.delegate = self
         statusItem.menu = menu
@@ -56,7 +61,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         addItem(to: menu, "Connect All", #selector(connectAll), shortcut: .connectAll)
         menu.addItem(.separator())
         addItem(to: menu, "Settings…", #selector(showSettings), key: ",")
-        menu.addItem(withTitle: "Quit NoSignal", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        menu.addItem(withTitle: "Quit \(appName)", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
     }
 
     private func addItem(to menu: NSMenu, _ title: String, _ action: Selector, key: String = "",
@@ -88,7 +93,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func showSettings() {
         if settingsWindow == nil {
             let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView()))
-            window.title = "NoSignal Settings"
+            window.title = "\(appName) Settings"
             window.styleMask = [.titled, .closable]
             window.isReleasedWhenClosed = false
             window.center()

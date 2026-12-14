@@ -33,7 +33,7 @@ This builds `build/NoSignal.app`, signs it ad hoc, and copies it to `/Applicatio
 make install IDENTITY="Apple Development"
 ```
 
-Other targets: `make app` (build only), `make run` (build and open), `make notarize` (sign with Developer ID, notarize, and zip), `make clean`.
+Other targets: `make app` (build only), `make run` (build and open a separate "NoSignal Dev" copy for development), `make notarize` (sign with Developer ID, notarize, and zip), `make clean`.
 
 ## Usage
 

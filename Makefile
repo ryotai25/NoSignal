@@ -1,8 +1,18 @@
 # Assembles the SwiftPM-built executable into an .app bundle and signs it.
 # Signs ad hoc by default. To use your own certificate: make IDENTITY="Apple Development"
+#
+#   make install   builds the app you use and copies it to /Applications
+#   make run       builds a separate "NoSignal Dev" copy for development and opens it
+#   make notarize  builds the app to distribute, notarized and zipped
 IDENTITY ?= -
-APP := build/NoSignal.app
+APP_NAME ?= NoSignal
+BUNDLE_ID ?= dev.ryotai.nosignal
+APP = build/$(APP_NAME).app
 ZIP := build/NoSignal.zip
+# The development copy gets its own bundle ID, so its settings, hotkeys and
+# login item never mix with the installed app's
+DEV_NAME := NoSignal Dev
+DEV_BUNDLE_ID := dev.ryotai.nosignal.dev
 # For notarization. PROFILE is the name saved with xcrun notarytool store-credentials
 DEVELOPER_ID ?= Developer ID Application
 PROFILE ?= notarytool
@@ -12,29 +22,36 @@ CODESIGN_FLAGS ?=
 
 app:
 	swift build -c release
-	rm -rf $(APP)
-	mkdir -p $(APP)/Contents/MacOS $(APP)/Contents/Resources
-	cp Info.plist $(APP)/Contents/Info.plist
-	cp Resources/AppIcon.icns $(APP)/Contents/Resources/AppIcon.icns
+	rm -rf "$(APP)"
+	mkdir -p "$(APP)/Contents/MacOS" "$(APP)/Contents/Resources"
+	cp Info.plist "$(APP)/Contents/Info.plist"
+	/usr/libexec/PlistBuddy \
+		-c "Set :CFBundleIdentifier $(BUNDLE_ID)" \
+		-c "Set :CFBundleName '$(APP_NAME)'" \
+		"$(APP)/Contents/Info.plist"
+	cp Resources/AppIcon.icns "$(APP)/Contents/Resources/AppIcon.icns"
 	BIN="$$(swift build -c release --show-bin-path)" && \
-		cp "$$BIN/NoSignal" $(APP)/Contents/MacOS/NoSignal && \
-		cp -R "$$BIN"/*.bundle $(APP)/Contents/Resources/
-	codesign --force --options runtime $(CODESIGN_FLAGS) --sign "$(IDENTITY)" $(APP)
+		cp "$$BIN/NoSignal" "$(APP)/Contents/MacOS/NoSignal" && \
+		cp -R "$$BIN"/*.bundle "$(APP)/Contents/Resources/"
+	codesign --force --options runtime $(CODESIGN_FLAGS) --sign "$(IDENTITY)" "$(APP)"
 
 install: app
 	rm -rf /Applications/NoSignal.app
-	cp -R $(APP) /Applications/NoSignal.app
+	cp -R "$(APP)" /Applications/NoSignal.app
 
-run: app
-	open $(APP)
+# Quits the running development copy first, because open only brings an old one forward
+run:
+	$(MAKE) app APP_NAME="$(DEV_NAME)" BUNDLE_ID=$(DEV_BUNDLE_ID)
+	pkill -f "$(DEV_NAME).app/Contents/MacOS/NoSignal" || true
+	open "build/$(DEV_NAME).app"
 
 # Signs with Developer ID, submits to Apple, staples the ticket, and makes the zip to distribute
 notarize:
 	$(MAKE) app IDENTITY="$(DEVELOPER_ID)" CODESIGN_FLAGS=--timestamp
-	ditto -c -k --keepParent $(APP) $(ZIP)
+	ditto -c -k --keepParent "$(APP)" $(ZIP)
 	xcrun notarytool submit $(ZIP) --keychain-profile "$(PROFILE)" --wait
-	xcrun stapler staple $(APP)
-	ditto -c -k --keepParent $(APP) $(ZIP)
+	xcrun stapler staple "$(APP)"
+	ditto -c -k --keepParent "$(APP)" $(ZIP)
 
 clean:
 	rm -rf .build build
