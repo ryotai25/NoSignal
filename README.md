@@ -8,14 +8,14 @@ NoSignal is a menu bar app that turns an external display off for macOS without 
 
 - Toggle each external display from the menu bar
 - Two global hotkeys: disconnect all external displays, connect all external displays
-- Launch at login
+- Open at login
 - Never disconnects the built-in display, and refuses to disconnect anything while the built-in display is not in use (for example with the lid closed), so you are never left without a screen
 
 ## Install
 
 Download `NoSignal.zip` from the [latest release](https://github.com/ryotai25/NoSignal/releases/latest), unzip it, and move `NoSignal.app` to `/Applications`. The app is signed and notarized.
 
-Requires macOS 13 or later. Tested on macOS 27 on Apple Silicon only.
+Supported on macOS 27 on Apple Silicon, the only setup it has been tested on. It may also run on macOS 13 or later, but other setups are not supported.
 
 ## Build from source
 
@@ -41,7 +41,7 @@ Open NoSignal. A display icon appears in the menu bar.
 
 - Click a display name to disconnect or connect it. A checkmark means connected
 - **Disconnect All** / **Connect All** act on every external display
-- **Settings…** sets the two hotkeys and launch at login. The hotkeys are empty by default
+- **Settings…** sets the two hotkeys and Open at Login. The hotkeys are empty by default
 
 If a disconnect is refused or fails, NoSignal beeps and writes the reason to the system log.
 

@@ -39,10 +39,12 @@ install: app
 	rm -rf /Applications/NoSignal.app
 	cp -R "$(APP)" /Applications/NoSignal.app
 
-# Quits the running development copy first, because open only brings an old one forward
+# Quits the running development copy and waits for it to exit before rebuilding,
+# because open only brings a running one forward
 run:
-	$(MAKE) app APP_NAME="$(DEV_NAME)" BUNDLE_ID=$(DEV_BUNDLE_ID)
 	pkill -f "$(DEV_NAME).app/Contents/MacOS/NoSignal" || true
+	while pgrep -f "$(DEV_NAME).app/Contents/MacOS/NoSignal" >/dev/null; do sleep 0.1; done
+	$(MAKE) app APP_NAME="$(DEV_NAME)" BUNDLE_ID=$(DEV_BUNDLE_ID)
 	open "build/$(DEV_NAME).app"
 
 # Signs with Developer ID, submits to Apple, staples the ticket, and makes the zip to distribute

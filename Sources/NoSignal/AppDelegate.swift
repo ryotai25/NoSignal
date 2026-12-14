@@ -17,11 +17,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        // The development copy gets a different icon so the two can be told apart in the menu bar
-        let isDev = Bundle.main.bundleIdentifier?.hasSuffix(".dev") ?? false
-        statusItem.button?.image = NSImage(systemSymbolName: isDev ? "hammer" : "display",
-                                           accessibilityDescription: appName)
+        statusItem.button?.image = NSImage(systemSymbolName: "display", accessibilityDescription: appName)
         let menu = NSMenu()
+        // Items are enabled by hand, so Connect All and Disconnect All can be dimmed
+        // when there is nothing for them to do
+        menu.autoenablesItems = false
         menu.delegate = self
         statusItem.menu = menu
 
@@ -47,7 +47,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.removeAllItems()
         let displays = Displays.externals()
         if displays.isEmpty {
-            menu.addItem(withTitle: "No External Displays", action: nil, keyEquivalent: "")
+            menu.addItem(withTitle: "No External Displays", action: nil, keyEquivalent: "").isEnabled = false
         }
         for display in displays {
             let item = NSMenuItem(title: display.name, action: #selector(toggleDisplay(_:)), keyEquivalent: "")
@@ -57,17 +57,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             menu.addItem(item)
         }
         menu.addItem(.separator())
-        addItem(to: menu, "Disconnect All", #selector(disconnectAll), shortcut: .disconnectAll)
-        addItem(to: menu, "Connect All", #selector(connectAll), shortcut: .connectAll)
+        addItem(to: menu, "Disconnect All", #selector(disconnectAll), shortcut: .disconnectAll,
+                enabled: displays.contains { $0.isConnected })
+        addItem(to: menu, "Connect All", #selector(connectAll), shortcut: .connectAll,
+                enabled: displays.contains { !$0.isConnected })
         menu.addItem(.separator())
         addItem(to: menu, "Settings…", #selector(showSettings), key: ",")
         menu.addItem(withTitle: "Quit \(appName)", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
     }
 
     private func addItem(to menu: NSMenu, _ title: String, _ action: Selector, key: String = "",
-                         shortcut: KeyboardShortcuts.Name? = nil) {
+                         shortcut: KeyboardShortcuts.Name? = nil, enabled: Bool = true) {
         let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
         item.target = self
+        item.isEnabled = enabled
         if let shortcut { item.setShortcut(for: shortcut) }
         menu.addItem(item)
     }
