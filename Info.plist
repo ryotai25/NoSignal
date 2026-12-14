@@ -14,10 +14,11 @@
 	<string>AppIcon</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
+	<!-- make sets the version and build number from the git tags -->
 	<key>CFBundleShortVersionString</key>
-	<string>0.3.1</string>
+	<string>0.0.0</string>
 	<key>CFBundleVersion</key>
-	<string>4</string>
+	<string>0</string>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>LSMinimumSystemVersion</key>

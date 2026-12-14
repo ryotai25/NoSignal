@@ -1,0 +1,34 @@
+# Publishing a release points the Homebrew cask in ryotai25/homebrew-tap at its NoSignal.zip
+name: Update the Homebrew cask
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  cask:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: ryotai25/homebrew-tap
+          token: ${{ secrets.TAP_TOKEN }}
+
+      - name: Update and push the cask
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern NoSignal.zip --dir "$RUNNER_TEMP"
+          version="${TAG#v}"
+          sha256="$(sha256sum "$RUNNER_TEMP/NoSignal.zip" | cut -d' ' -f1)"
+          sed -i -e "s/^  version \".*\"/  version \"$version\"/" \
+                 -e "s/^  sha256 \".*\"/  sha256 \"$sha256\"/" Casks/nosignal.rb
+          git diff --exit-code --quiet && { echo "The cask is already at $version"; exit 0; }
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "nosignal $version"
+          git push

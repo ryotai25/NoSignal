@@ -16,9 +16,15 @@ ZIP := build/NoSignal.zip
 # login item never mix with the installed app's
 DEV_NAME := NoSignal Dev
 DEV_BUNDLE_ID := dev.ryotai.nosignal.dev
-# For notarization. PROFILE is the name saved with xcrun notarytool store-credentials
+# The version comes from the latest v* tag, and the build number counts the v* tags, so a
+# release needs no commit that bumps Info.plist. Untagged builds get the latest tag's version
+VERSION ?= $(shell git describe --tags --abbrev=0 --match 'v*' 2>/dev/null | sed 's/^v//')
+BUILD ?= $(shell git tag --list 'v*' --merged HEAD | wc -l | tr -d ' ')
+# For notarization. PROFILE is the name saved with xcrun notarytool store-credentials.
+# CI passes NOTARY_AUTH with an App Store Connect API key instead
 DEVELOPER_ID ?= Developer ID Application
 PROFILE ?= notarytool
+NOTARY_AUTH ?= --keychain-profile "$(PROFILE)"
 CODESIGN_FLAGS ?=
 
 .PHONY: app install run notarize clean
@@ -31,6 +37,8 @@ app:
 	/usr/libexec/PlistBuddy \
 		-c "Set :CFBundleIdentifier $(BUNDLE_ID)" \
 		-c "Set :CFBundleName '$(APP_NAME)'" \
+		-c "Set :CFBundleShortVersionString $(or $(VERSION),0.0.0)" \
+		-c "Set :CFBundleVersion $(or $(BUILD),0)" \
 		"$(APP)/Contents/Info.plist"
 	cp Resources/AppIcon.icns "$(APP)/Contents/Resources/AppIcon.icns"
 	# macOS 26 and later read the layered icon from Assets.car (CFBundleIconName) and can
@@ -63,7 +71,7 @@ run:
 notarize:
 	$(MAKE) app IDENTITY="$(DEVELOPER_ID)" CODESIGN_FLAGS=--timestamp
 	ditto -c -k --keepParent "$(APP)" $(ZIP)
-	xcrun notarytool submit $(ZIP) --keychain-profile "$(PROFILE)" --wait
+	xcrun notarytool submit $(ZIP) $(NOTARY_AUTH) --wait
 	xcrun stapler staple "$(APP)"
 	ditto -c -k --keepParent "$(APP)" $(ZIP)
 
