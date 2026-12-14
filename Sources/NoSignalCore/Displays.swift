@@ -1,0 +1,109 @@
+import AppKit
+
+public struct ExternalDisplay: Identifiable, Sendable {
+    public let id: CGDirectDisplayID
+    public let name: String
+    public let isConnected: Bool
+}
+
+public enum DisplayError: Error {
+    /// A private API symbol is missing (for example, removed by an OS update)
+    case apiUnavailable
+    /// Refused to disconnect because the built-in display is not usable
+    case builtinUnavailable
+    case configurationFailed(CGError)
+}
+
+/// Logically disconnects and reconnects external displays, using private SkyLight functions.
+public enum Displays {
+    private typealias SetEnabledFn = @convention(c) (CGDisplayConfigRef?, CGDirectDisplayID, Bool) -> CGError
+    private typealias ListFn = @convention(c) (UInt32, UnsafeMutablePointer<CGDirectDisplayID>?, UnsafeMutablePointer<UInt32>?) -> CGError
+
+    private static func symbol<T>(_ name: String, as type: T.Type) -> T? {
+        let skyLight = dlopen("/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight", RTLD_NOW)
+        return dlsym(skyLight, name).map { unsafeBitCast($0, to: type) }
+    }
+
+    private static let setEnabledFn = symbol("CGSConfigureDisplayEnabled", as: SetEnabledFn.self)
+    private static let allListFn = symbol("CGSGetDisplayList", as: ListFn.self)
+
+    /// A disconnected display has no readable name, so names seen while connected are stored by ID
+    private static let namesKey = "knownExternalDisplayNames"
+
+    private static func list(_ fn: ListFn) -> [CGDirectDisplayID] {
+        var count: UInt32 = 0
+        var ids = [CGDirectDisplayID](repeating: 0, count: 32)
+        guard fn(UInt32(ids.count), &ids, &count) == .success else { return [] }
+        return Array(ids.prefix(Int(count)))
+    }
+
+    private static func knownNames() -> [String: String] {
+        UserDefaults.standard.dictionary(forKey: namesKey) as? [String: String] ?? [:]
+    }
+
+    /// Connected external displays, plus disconnected ones this app has seen before
+    public static func externals() -> [ExternalDisplay] {
+        let online = list(CGGetOnlineDisplayList).filter { CGDisplayIsBuiltin($0) == 0 }
+        var names = knownNames()
+        for screen in NSScreen.screens {
+            guard let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID,
+                  online.contains(id) else { continue }
+            names[String(id)] = screen.localizedName
+        }
+        // A mirrored external display is not in NSScreen. Without a name it would drop out of
+        // the list once disconnected and could not be reconnected, so store a placeholder name
+        for id in online where names[String(id)] == nil {
+            names[String(id)] = "Display \(id)"
+        }
+        if names != knownNames() { UserDefaults.standard.set(names, forKey: namesKey) }
+
+        // The private list keeps disconnected IDs but also contains unidentified ones, so only
+        // IDs seen before as external displays count as disconnected
+        let offline = (allListFn.map(list) ?? []).filter {
+            !online.contains($0) && CGDisplayIsBuiltin($0) == 0 && names[String($0)] != nil
+        }
+        return (online.map { ($0, true) } + offline.map { ($0, false) })
+            .map { ExternalDisplay(id: $0.0, name: names[String($0.0)] ?? "Display \($0.0)", isConnected: $0.1) }
+            .sorted { $0.id < $1.id }
+    }
+
+    /// Whether the built-in display is showing. With the lid closed it leaves the online list
+    public static func builtinIsUsable() -> Bool {
+        list(CGGetOnlineDisplayList).contains {
+            CGDisplayIsBuiltin($0) != 0 && CGDisplayIsAsleep($0) == 0
+                && (CGDisplayIsActive($0) != 0 || CGDisplayIsInMirrorSet($0) != 0)
+        }
+    }
+
+    public static func setConnected(_ connected: Bool, ids: [CGDirectDisplayID]) throws {
+        guard !ids.isEmpty else { return }
+        guard let setEnabledFn else { throw DisplayError.apiUnavailable }
+        if !connected {
+            // Never disconnect the built-in display. If it is not showing, disconnect nothing,
+            // because that would lose the last screen
+            guard builtinIsUsable(), !ids.contains(where: { CGDisplayIsBuiltin($0) != 0 }) else {
+                throw DisplayError.builtinUnavailable
+            }
+        }
+        var config: CGDisplayConfigRef?
+        var error = CGBeginDisplayConfiguration(&config)
+        guard error == .success else { throw DisplayError.configurationFailed(error) }
+        for id in ids {
+            error = setEnabledFn(config, id, connected)
+            guard error == .success else {
+                CGCancelDisplayConfiguration(config)
+                throw DisplayError.configurationFailed(error)
+            }
+        }
+        error = CGCompleteDisplayConfiguration(config, .forSession)
+        guard error == .success else { throw DisplayError.configurationFailed(error) }
+    }
+
+    public static func disconnectAll() throws {
+        try setConnected(false, ids: externals().filter(\.isConnected).map(\.id))
+    }
+
+    public static func connectAll() throws {
+        try setConnected(true, ids: externals().filter { !$0.isConnected }.map(\.id))
+    }
+}
