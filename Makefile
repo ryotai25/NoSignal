@@ -7,7 +7,10 @@
 IDENTITY ?= -
 APP_NAME ?= NoSignal
 BUNDLE_ID ?= dev.ryotai.nosignal
-APP = build/$(APP_NAME).app
+# Spotlight skips folders whose names end in .noindex, so the built copies stay out of
+# Spotlight and launcher results (such as Alfred) and only the installed app shows up
+APP_DIR := build/apps.noindex
+APP = $(APP_DIR)/$(APP_NAME).app
 ZIP := build/NoSignal.zip
 # The development copy gets its own bundle ID, so its settings, hotkeys and
 # login item never mix with the installed app's
@@ -54,7 +57,7 @@ run:
 	pkill -f "$(DEV_NAME).app/Contents/MacOS/NoSignal" || true
 	while pgrep -f "$(DEV_NAME).app/Contents/MacOS/NoSignal" >/dev/null; do sleep 0.1; done
 	$(MAKE) app APP_NAME="$(DEV_NAME)" BUNDLE_ID=$(DEV_BUNDLE_ID)
-	open "build/$(DEV_NAME).app"
+	open "$(APP_DIR)/$(DEV_NAME).app"
 
 # Signs with Developer ID, submits to Apple, staples the ticket, and makes the zip to distribute
 notarize:

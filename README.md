@@ -35,7 +35,7 @@ cd NoSignal
 make install
 ```
 
-This builds `build/NoSignal.app`, signs it ad hoc, and copies it to `/Applications`. To sign with your own certificate:
+This builds `build/apps.noindex/NoSignal.app`, signs it ad hoc, and copies it to `/Applications`. To sign with your own certificate:
 
 ```sh
 make install IDENTITY="Apple Development"
