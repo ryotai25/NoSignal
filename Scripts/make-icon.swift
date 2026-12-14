@@ -18,7 +18,9 @@ func add(_ p: CGPoint, _ d: CGPoint, _ k: CGFloat) -> CGPoint { CGPoint(x: p.x +
 // Colors
 let ink = gray(0.11)                       // the display, stand and slash
 let screen = gray(0.82)                    // the screen and the band
-let plateTop = gray(1), plateBottom = gray(0.97), plateRim = gray(0.82)
+let plateTop = gray(1), plateBottom = gray(0.97)
+let plateRim = CGColor(gray: 0, alpha: 0.10)    // a faint edge, so the white plate holds on light wallpapers
+let plateShadow = CGColor(gray: 0, alpha: 0.28)  // a soft drop shadow under the plate, as in Apple's icon template
 
 // The display
 let bezel: CGFloat = 40                    // line width of the display's frame and the stand
@@ -29,9 +31,9 @@ let foot: CGFloat = 170                    // between the centers of the foot's 
 let glyphCenterY: CGFloat = 506            // the display and stand together are centered here
 
 // The slash and the band beside it
-let slashWidth: CGFloat = 28
+let slashWidth: CGFloat = 40                // the same as the bezel, so the strokes weigh the same
 let slashOvershoot: CGFloat = 36           // how far the slash's line runs past the frame, before its round caps
-let bandWidth: CGFloat = 18
+let bandWidth: CGFloat = 22
 let bandFlare: CGFloat = 4                 // the band widens by this much toward the slash's ends, against the illusion that it narrows
 
 // The bezel's cut ends. Each corner is a circular arc whose ends ease in (curvature rises from 0),
@@ -158,13 +160,19 @@ func draw(size: Int) -> Data {
 
     let plate = roundedRect(CGRect(x: 100, y: 100, width: 824, height: 824), 185)
     ctx.saveGState()
+    ctx.setShadow(offset: CGSize(width: 0, height: -10), blur: 24, color: plateShadow)
+    ctx.setFillColor(plateTop)
+    ctx.addPath(plate)
+    ctx.fillPath()
+    ctx.restoreGState()
+    ctx.saveGState()
     ctx.addPath(plate)
     ctx.clip()
     let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: [plateTop, plateBottom] as CFArray, locations: [0, 1])!
     ctx.drawLinearGradient(gradient, start: CGPoint(x: 512, y: 924), end: CGPoint(x: 512, y: 100), options: [])
     ctx.restoreGState()
     ctx.setStrokeColor(plateRim)
-    ctx.setLineWidth(3)
+    ctx.setLineWidth(2)
     ctx.addPath(plate)
     ctx.strokePath()
 
