@@ -29,6 +29,8 @@ public enum Displays {
 
     /// A disconnected display has no readable name, so names seen while connected are stored by ID
     private static let namesKey = "knownExternalDisplayNames"
+    /// Likewise its vendor, model and serial number, stored by ID while connected
+    private static let identitiesKey = "knownExternalDisplayIdentities"
 
     private static func list(_ fn: ListFn) -> [CGDirectDisplayID] {
         var count: UInt32 = 0
@@ -37,31 +39,62 @@ public enum Displays {
         return Array(ids.prefix(Int(count)))
     }
 
-    private static func knownNames() -> [String: String] {
-        UserDefaults.standard.dictionary(forKey: namesKey) as? [String: String] ?? [:]
+    private static func stored(_ key: String) -> [String: String] {
+        UserDefaults.standard.dictionary(forKey: key) as? [String: String] ?? [:]
+    }
+
+    private static func store(_ value: [String: String], _ key: String) {
+        if value != stored(key) { UserDefaults.standard.set(value, forKey: key) }
+    }
+
+    /// What tells one monitor from another across display IDs, or nil when the monitor reports
+    /// no serial number: then two monitors of the same model look the same
+    private static func identity(_ id: CGDirectDisplayID) -> String? {
+        let serial = CGDisplaySerialNumber(id)
+        guard serial != 0 else { return nil }
+        return "\(CGDisplayVendorNumber(id))-\(CGDisplayModelNumber(id))-\(serial)"
+    }
+
+    /// Disconnected IDs that are an old ID of a monitor now online under another ID. macOS can
+    /// give a monitor a new ID (after an OS update, for example), and the old one stays in the
+    /// private list. Only a stored identity counts, since a disconnected ID reports none
+    public static func staleIDs(offline: [CGDirectDisplayID], online: [CGDirectDisplayID],
+                                identities: [String: String]) -> Set<CGDirectDisplayID> {
+        let onlineIdentities = Set(online.compactMap { identities[String($0)] })
+        return Set(offline.filter { identities[String($0)].map(onlineIdentities.contains) ?? false })
     }
 
     /// Connected external displays, plus disconnected ones this app has seen before
     public static func externals() -> [ExternalDisplay] {
         let online = list(CGGetOnlineDisplayList).filter { CGDisplayIsBuiltin($0) == 0 }
-        var names = knownNames()
+        var names = stored(namesKey)
+        var identities = stored(identitiesKey)
         for screen in NSScreen.screens {
             guard let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID,
                   online.contains(id) else { continue }
             names[String(id)] = screen.localizedName
         }
-        // A mirrored external display is not in NSScreen. Without a name it would drop out of
-        // the list once disconnected and could not be reconnected, so store a placeholder name
-        for id in online where names[String(id)] == nil {
-            names[String(id)] = "Display \(id)"
+        for id in online {
+            // A mirrored external display is not in NSScreen. Without a name it would drop out of
+            // the list once disconnected and could not be reconnected, so store a placeholder name
+            if names[String(id)] == nil { names[String(id)] = "Display \(id)" }
+            identities[String(id)] = identity(id)
         }
-        if names != knownNames() { UserDefaults.standard.set(names, forKey: namesKey) }
 
         // The private list keeps disconnected IDs but also contains unidentified ones, so only
         // IDs seen before as external displays count as disconnected
-        let offline = (allListFn.map(list) ?? []).filter {
+        var offline = (allListFn.map(list) ?? []).filter {
             !online.contains($0) && CGDisplayIsBuiltin($0) == 0 && names[String($0)] != nil
         }
+        let stale = staleIDs(offline: offline, online: online, identities: identities)
+        offline.removeAll(where: stale.contains)
+        for id in stale {
+            names[String(id)] = nil
+            identities[String(id)] = nil
+        }
+        store(names, namesKey)
+        store(identities, identitiesKey)
+
         return (online.map { ($0, true) } + offline.map { ($0, false) })
             .map { ExternalDisplay(id: $0.0, name: names[String($0.0)] ?? "Display \($0.0)", isConnected: $0.1) }
             .sorted { $0.id < $1.id }

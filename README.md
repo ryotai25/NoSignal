@@ -42,7 +42,7 @@ This builds `build/apps.noindex/NoSignal.app`, signs it ad hoc, and copies it to
 make install IDENTITY="Apple Development"
 ```
 
-Other targets: `make app` (build only), `make run` (build and open a separate "NoSignal Dev" copy for development), `make notarize` (sign with Developer ID, notarize, and zip), `make clean`. `swift test` runs the tests of the config file and of the rule that decides when disconnecting is safe.
+Other targets: `make app` (build only), `make run` (build and open a separate "NoSignal Dev" copy for development), `make notarize` (sign with Developer ID, notarize, and zip), `make clean`. `swift test` runs the tests of the config file, of the rule that decides when disconnecting is safe, and of the rule that drops old IDs of a monitor from the list.
 
 ## Usage
 
